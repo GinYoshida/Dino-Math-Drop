@@ -57,7 +57,7 @@ export default function Game() {
   const [consecutiveClears, setConsecutiveClears] = useState(0);
   const [language, setLanguage] = useState<Language>(() => {
     const saved = localStorage.getItem("gameLanguage");
-    return (saved as Language) || "en";
+    return (saved as Language) || "ja";
   });
   const [soundEnabled, setSoundEnabled] = useState(true);
 
@@ -373,6 +373,7 @@ export default function Game() {
               targetNumber={targetNumber} 
               onPause={() => setGameState("paused")}
               speedLevel={speedLevel}
+              language={language}
             />
 
             {/* Falling Items */}
@@ -463,10 +464,10 @@ export default function Game() {
             <div className="space-y-6">
               <div className="bg-slate-50 p-4 rounded-xl border-2 border-slate-100">
                 <label className="text-sm font-bold text-slate-500 mb-2 block uppercase tracking-wide">
-                  Falling Speed
+                  {language === "ja" ? "落下速度" : "Falling Speed"}
                 </label>
                 <div className="flex items-center gap-4">
-                  <span className="text-xs font-bold text-slate-400">Slow</span>
+                  <span className="text-xs font-bold text-slate-400">{language === "ja" ? "遅い" : "Slow"}</span>
                   <Slider 
                     defaultValue={[baseSpeed]} 
                     min={0.2} 
@@ -475,7 +476,7 @@ export default function Game() {
                     onValueChange={([val]) => setBaseSpeed(val)}
                     className="flex-1"
                   />
-                  <span className="text-xs font-bold text-slate-400">Fast</span>
+                  <span className="text-xs font-bold text-slate-400">{language === "ja" ? "速い" : "Fast"}</span>
                 </div>
               </div>
 
@@ -483,28 +484,29 @@ export default function Game() {
                 size="lg" 
                 className="w-full text-xl h-16 rounded-2xl shadow-orange-200 shadow-lg bg-gradient-to-r from-orange-400 to-orange-500 hover:from-orange-500 hover:to-orange-600 border-b-4 border-orange-700 active:border-b-0 active:translate-y-1 transition-all"
                 onClick={startGame}
+                data-testid="button-start-game"
               >
                 <Play className="mr-2 w-6 h-6 fill-current" />
-                START GAME
+                {language === "ja" ? "ゲーム開始" : "START GAME"}
               </Button>
             </div>
             
             <div className="mt-8 pt-6 border-t border-slate-100">
-              <h3 className="text-sm font-bold text-slate-400 uppercase mb-4">How to Play</h3>
+              <h3 className="text-sm font-bold text-slate-400 uppercase mb-4">{language === "ja" ? "遊び方" : "How to Play"}</h3>
               <div className="flex justify-between text-xs text-slate-500 font-medium">
                 <div className="flex flex-col items-center gap-1">
                   <div className="w-8 h-8 rounded bg-blue-100 flex items-center justify-center text-blue-600 font-bold text-lg">+</div>
-                  <span>Add</span>
+                  <span>{language === "ja" ? "足し算" : "Add"}</span>
                 </div>
                 <div className="flex flex-col items-center gap-1">
                   <div className="w-8 h-8 rounded bg-orange-100 flex items-center justify-center text-orange-600 font-bold text-lg">-</div>
-                  <span>Subtract</span>
+                  <span>{language === "ja" ? "引き算" : "Subtract"}</span>
                 </div>
                 <div className="flex flex-col items-center gap-1">
                   <div className="w-8 h-8 rounded bg-red-100 flex items-center justify-center text-red-600 font-bold text-lg">
                     <Heart className="w-4 h-4 fill-current" />
                   </div>
-                  <span>3 Lives</span>
+                  <span>{language === "ja" ? "ライフ3" : "3 Lives"}</span>
                 </div>
               </div>
             </div>
@@ -516,10 +518,10 @@ export default function Game() {
       {gameState === "paused" && (
         <div className="absolute inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm">
            <div className="bg-white rounded-2xl p-8 max-w-sm w-full shadow-2xl text-center">
-             <h2 className="text-3xl font-display text-slate-800 mb-6">Paused</h2>
+             <h2 className="text-3xl font-display text-slate-800 mb-6">{language === "ja" ? "一時停止" : "Paused"}</h2>
              <div className="flex flex-col gap-3">
-               <Button onClick={() => setGameState("playing")} size="lg">Resume</Button>
-               <Button variant="outline" onClick={() => setGameState("start")}>Quit to Menu</Button>
+               <Button onClick={() => setGameState("playing")} size="lg" data-testid="button-resume">{language === "ja" ? "再開" : "Resume"}</Button>
+               <Button variant="outline" onClick={() => setGameState("start")} data-testid="button-quit">{language === "ja" ? "メニューに戻る" : "Quit to Menu"}</Button>
              </div>
            </div>
         </div>
@@ -535,24 +537,25 @@ export default function Game() {
           >
             <div className="text-center mb-8">
               <div className="text-6xl mb-2">🦖</div>
-              <h2 className="text-4xl font-display text-slate-800 mb-1">Game Over!</h2>
-              <div className="text-slate-500">You scored</div>
+              <h2 className="text-4xl font-display text-slate-800 mb-1">{language === "ja" ? "ゲームオーバー！" : "Game Over!"}</h2>
+              <div className="text-slate-500">{language === "ja" ? "スコア" : "You scored"}</div>
               <div className="text-6xl font-display text-primary my-2 drop-shadow-md">{score}</div>
             </div>
 
             <form onSubmit={handleScoreSubmit} className="mb-8 bg-slate-50 p-4 rounded-xl border border-slate-100">
-              <label className="block text-xs font-bold text-slate-400 uppercase mb-2">Save your score</label>
+              <label className="block text-xs font-bold text-slate-400 uppercase mb-2">{language === "ja" ? "スコアを保存" : "Save your score"}</label>
               <div className="flex gap-2">
                 <input
                   autoFocus
                   className="flex-1 px-4 py-2 rounded-lg border-2 border-slate-200 focus:border-primary focus:outline-none font-bold text-slate-700 bg-white"
-                  placeholder="Your Name"
+                  placeholder={language === "ja" ? "あなたの名前" : "Your Name"}
                   maxLength={10}
                   value={playerName}
                   onChange={e => setPlayerName(e.target.value)}
+                  data-testid="input-player-name"
                 />
-                <Button type="submit" disabled={submitScore.isPending || submitScore.isSuccess}>
-                  {submitScore.isSuccess ? "Saved!" : "Save"}
+                <Button type="submit" disabled={submitScore.isPending || submitScore.isSuccess} data-testid="button-save-score">
+                  {submitScore.isSuccess ? (language === "ja" ? "保存済み!" : "Saved!") : (language === "ja" ? "保存" : "Save")}
                 </Button>
               </div>
             </form>
@@ -560,7 +563,7 @@ export default function Game() {
             <div className="mb-8">
               <div className="flex items-center gap-2 mb-4">
                 <Trophy className="w-5 h-5 text-yellow-500" />
-                <h3 className="text-lg font-bold text-slate-700">Leaderboard</h3>
+                <h3 className="text-lg font-bold text-slate-700">{language === "ja" ? "ランキング" : "Leaderboard"}</h3>
               </div>
               <div className="bg-slate-50 rounded-xl overflow-hidden border border-slate-100 max-h-48 overflow-y-auto scrollbar-thin">
                 {highScores?.map((s, i) => (
@@ -573,7 +576,7 @@ export default function Game() {
                   </div>
                 ))}
                 {!highScores?.length && (
-                  <div className="p-4 text-center text-slate-400 text-sm">No scores yet. Be the first!</div>
+                  <div className="p-4 text-center text-slate-400 text-sm">{language === "ja" ? "まだスコアがありません。最初になってね！" : "No scores yet. Be the first!"}</div>
                 )}
               </div>
             </div>
@@ -582,9 +585,10 @@ export default function Game() {
               onClick={startGame} 
               className="w-full h-14 text-lg rounded-xl"
               variant="default"
+              data-testid="button-play-again"
             >
               <RotateCcw className="mr-2 w-5 h-5" />
-              Play Again
+              {language === "ja" ? "もう一度遊ぶ" : "Play Again"}
             </Button>
           </motion.div>
         </div>
