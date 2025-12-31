@@ -8,7 +8,7 @@ interface SpinoCharacterProps {
 export function SpinoCharacter({ x, holdingNumber }: SpinoCharacterProps) {
   return (
     <div 
-      className="absolute bottom-4 w-24 h-24 sm:w-32 sm:h-32 transition-transform duration-75 ease-linear will-change-transform z-20"
+      className="absolute bottom-16 w-24 h-24 sm:w-32 sm:h-32 transition-transform duration-75 ease-linear will-change-transform z-20"
       style={{ 
         left: `${x}%`,
         transform: `translateX(-50%)`,

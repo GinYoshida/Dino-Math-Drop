@@ -10,7 +10,7 @@ interface SpinoProps {
 export function SpinoCharacter({ holdingNumber, xPosition, isHurt, isHappy }: SpinoProps) {
   return (
     <div 
-      className="absolute bottom-4 transition-all duration-100 ease-out will-change-transform z-20"
+      className="absolute bottom-16 transition-all duration-100 ease-out will-change-transform z-20"
       style={{ left: `${xPosition}%`, transform: `translateX(-50%)` }}
     >
       <div className="relative">
