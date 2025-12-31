@@ -52,7 +52,7 @@ export default function Game() {
   const [isHappy, setIsHappy] = useState(false);
   
   // Settings
-  const [baseSpeed, setBaseSpeed] = useState(0.5); // 0.1 to 1.0 multiplier
+  const [baseSpeed, setBaseSpeed] = useState(0.2); // 0.1 to 1.0 multiplier
   const [speedLevel, setSpeedLevel] = useState(1);
   const [consecutiveClears, setConsecutiveClears] = useState(0);
   const [language, setLanguage] = useState<Language>(() => {
@@ -479,7 +479,7 @@ export default function Game() {
             <div className="space-y-6">
               <div className="bg-slate-50 p-4 rounded-xl border-2 border-slate-100">
                 <label className="text-sm font-bold text-slate-500 mb-2 block uppercase tracking-wide">
-                  {language === "ja" ? "落下速度" : "Falling Speed"}
+                  {language === "ja" ? "おちるはやさ" : "Falling Speed"}
                 </label>
                 <div className="flex items-center gap-4">
                   <span className="text-xs font-bold text-slate-400">{language === "ja" ? "遅い" : "Slow"}</span>
