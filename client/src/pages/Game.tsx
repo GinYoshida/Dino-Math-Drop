@@ -1,199 +1,247 @@
 import { useState, useEffect, useRef, useCallback } from "react";
-import { motion, AnimatePresence } from "framer-motion";
-import { useLocation } from "wouter";
+import { useQueryClient } from "@tanstack/react-query";
 import confetti from "canvas-confetti";
+import { motion, AnimatePresence } from "framer-motion";
 import { Button } from "@/components/ui/button";
-import { SpinoCharacter } from "@/components/game/SpinoCharacter";
-import { FallingItem } from "@/components/game/FallingItem";
-import { useSubmitScore, useScores } from "@/hooks/use-scores";
-import { Trophy, RefreshCw, ChevronLeft, Volume2, VolumeX, Music, Home } from "lucide-react";
-import { Card } from "@/components/ui/card";
+import { useScores, useSubmitScore } from "@/hooks/use-scores";
+import { SpinoCharacter } from "@/components/SpinoCharacter";
+import { FallingItem } from "@/components/FallingItem";
+import { GameHUD } from "@/components/GameHUD";
+import { Slider } from "@/components/ui/slider";
+import { Play, Settings, Trophy, RotateCcw, Volume2, VolumeX } from "lucide-react";
+import * as Dialog from "@radix-ui/react-dialog";
 
-// Game Constants
-const GAME_WIDTH_PCT = 100;
-const SPINO_WIDTH_PCT = 15; // Approximate width of character hit box
-const FALL_SPEED_BASE = 0.3; // Speed increment per frame
-const SPAWN_RATE_MS = 2000;
-const MAX_FALL_ITEMS = 5;
-
-type GameState = "menu" | "playing" | "gameover";
-type MathMode = "addition" | "subtraction";
+// === TYPES ===
+type GameState = "start" | "playing" | "paused" | "gameover";
+type MathOp = "addition" | "subtraction";
 
 interface Item {
   id: number;
+  x: number; // 0-100 percentage
+  y: number; // 0-100 percentage
   value: number;
-  x: number;
-  y: number;
 }
 
+interface Feedback {
+  message: string;
+  type: "success" | "error";
+  id: number;
+}
+
+// === CONSTANTS ===
+const SPAWN_RATE_MS = 2500;
+const ITEM_SIZE_PERCENT = 10; // Approx width of item in %
+const PLAYER_Y_PERCENT = 85; // Where the player hit box is
+const BASE_SPEED = 0.15; // Vertical % per frame
+
 export default function Game() {
-  const [_, setLocation] = useLocation();
-  const [gameState, setGameState] = useState<GameState>("menu");
-  const [mode, setMode] = useState<MathMode>("addition");
+  // === STATE ===
+  const [gameState, setGameState] = useState<GameState>("start");
   const [score, setScore] = useState(0);
-  const [spinoX, setSpinoX] = useState(50);
-  const [items, setItems] = useState<Item[]>([]);
+  const [lives, setLives] = useState(3);
+  const [level, setLevel] = useState<MathOp>("addition");
   const [targetNumber, setTargetNumber] = useState(10);
-  const [spinoNumber, setSpinoNumber] = useState(5);
-  const [playerName, setPlayerName] = useState("");
-  const [isSubmitting, setIsSubmitting] = useState(false);
-
-  const requestRef = useRef<number>();
-  const lastSpawnTime = useRef<number>(0);
-  const gameAreaRef = useRef<HTMLDivElement>(null);
+  const [playerHolding, setPlayerHolding] = useState(5);
+  const [items, setItems] = useState<Item[]>([]);
+  const [playerX, setPlayerX] = useState(50);
+  const [feedback, setFeedback] = useState<Feedback | null>(null);
+  const [isHurt, setIsHurt] = useState(false);
+  const [isHappy, setIsHappy] = useState(false);
   
+  // Settings
+  const [baseSpeed, setBaseSpeed] = useState(0.5); // 0.1 to 1.0 multiplier
+  const [speedLevel, setSpeedLevel] = useState(1);
+  const [consecutiveClears, setConsecutiveClears] = useState(0);
+
+  // Refs for game loop to avoid stale closures
+  const requestRef = useRef<number>();
+  const lastTimeRef = useRef<number>();
+  const lastSpawnRef = useRef<number>(0);
+  const containerRef = useRef<HTMLDivElement>(null);
+  
+  // High Score Logic
+  const { data: highScores } = useScores();
   const submitScore = useSubmitScore();
-  const { data: scores } = useScores();
+  const [playerName, setPlayerName] = useState("");
 
-  // --- Game Logic ---
+  // === GAME LOGIC HELPERS ===
 
-  const generateProblem = useCallback(() => {
-    // Logic to generate solvable math problems
-    if (mode === "addition") {
-      // Target = SpinoNum + FallingNum
-      // E.g. Target 10, Spino 4, Need 6
-      const newTarget = Math.floor(Math.random() * 15) + 5; // 5 to 19
-      const newSpinoNum = Math.floor(Math.random() * (newTarget - 1)) + 1; // 1 to Target-1
-      setTargetNumber(newTarget);
-      setSpinoNumber(newSpinoNum);
+  // Calculate speed based on slider setting + in-game progression
+  const getSpeed = useCallback(() => {
+    // Slower base speed as requested, multiplied by user setting slider
+    // + gradual increase based on speedLevel (every 5 clears)
+    const progressionMultiplier = 1 + (speedLevel - 1) * 0.1;
+    return BASE_SPEED * baseSpeed * progressionMultiplier;
+  }, [baseSpeed, speedLevel]);
+
+  const generateTargetAndHolding = useCallback((op: MathOp) => {
+    if (op === "addition") {
+      const target = Math.floor(Math.random() * 10) + 10; // 10-19
+      const holding = Math.floor(Math.random() * (target - 1)) + 1;
+      return { target, holding };
     } else {
-      // Subtraction: Target = SpinoNum - FallingNum
-      // E.g. Target 3, Spino 8, Need 5
-      const newTarget = Math.floor(Math.random() * 10) + 1; // 1 to 10
-      const newSpinoNum = newTarget + Math.floor(Math.random() * 9) + 1; // Target + (1 to 9)
-      setTargetNumber(newTarget);
-      setSpinoNumber(newSpinoNum);
+      const target = Math.floor(Math.random() * 9) + 1; // 1-9
+      const holding = Math.floor(Math.random() * 10) + target + 1; // target+1 to target+10
+      return { target, holding };
     }
-  }, [mode]);
+  }, []);
 
   const spawnItem = useCallback(() => {
-    const id = Date.now();
-    let value: number;
+    const neededValue = level === "addition" 
+      ? targetNumber - playerHolding 
+      : playerHolding - targetNumber;
     
-    // 40% chance to spawn the correct answer
-    const needsCorrectAnswer = Math.random() < 0.4;
-    
-    if (needsCorrectAnswer) {
-      if (mode === "addition") {
-        value = targetNumber - spinoNumber;
-      } else {
-        value = spinoNumber - targetNumber;
-      }
-    } else {
-      // Random distractor
-      value = Math.floor(Math.random() * 9) + 1;
-      // Prevent accidental correct answer
-      const correct = mode === "addition" ? targetNumber - spinoNumber : spinoNumber - targetNumber;
-      if (value === correct) value = value + 1;
+    // 40% chance to spawn correct item
+    const isCorrect = Math.random() < 0.4;
+    let value = isCorrect 
+      ? neededValue 
+      : Math.floor(Math.random() * 10) + 1;
+      
+    // Ensure we don't accidentally spawn correct item if !isCorrect
+    if (!isCorrect && value === neededValue) {
+      value = value + 1;
     }
 
-    const x = Math.random() * (90 - 10) + 10; // Keep within 10%-90% bounds
+    const newItem: Item = {
+      id: Date.now(),
+      x: Math.random() * 80 + 10, // 10% - 90%
+      y: -10,
+      value
+    };
     
-    setItems(prev => [...prev, { id, value, x, y: -10 }]);
-  }, [mode, targetNumber, spinoNumber]);
+    setItems(prev => [...prev, newItem]);
+  }, [level, targetNumber, playerHolding]);
 
-  const gameLoop = useCallback((time: number) => {
+  const handleCorrectCatch = () => {
+    setIsHappy(true);
+    setTimeout(() => setIsHappy(false), 500);
+    
+    setScore(s => s + 10);
+    
+    // Life logic: +1 life if < 3
+    setLives(prev => Math.min(prev + 1, 3));
+
+    // Speed progression
+    setConsecutiveClears(prev => {
+      const next = prev + 1;
+      if (next % 5 === 0) {
+        setSpeedLevel(lvl => Math.min(lvl + 1, 5)); // Cap at 5 levels
+        setFeedback({ message: "SPEED UP!", type: "success", id: Date.now() });
+      }
+      return next;
+    });
+
+    // Level progression
+    if (Math.random() > 0.7) {
+      setLevel(l => l === "addition" ? "subtraction" : "addition");
+    }
+
+    // New numbers
+    const nextOp = Math.random() > 0.5 ? "addition" : "subtraction";
+    const { target, holding } = generateTargetAndHolding(nextOp);
+    setLevel(nextOp);
+    setTargetNumber(target);
+    setPlayerHolding(holding);
+    
+    // Clear items to prevent double catches
+    setItems([]);
+  };
+
+  const handleWrongCatch = (caughtValue: number) => {
+    setIsHurt(true);
+    setTimeout(() => setIsHurt(false), 500);
+    
+    // Calculate actual sum for feedback
+    let result = 0;
+    let operator = "+";
+    if (level === "addition") {
+      result = playerHolding + caughtValue;
+      operator = "+";
+    } else {
+      result = playerHolding - caughtValue;
+      operator = "-";
+    }
+
+    setFeedback({
+      message: `Oops! ${playerHolding} ${operator} ${caughtValue} = ${result}`,
+      type: "error",
+      id: Date.now()
+    });
+
+    setLives(prev => {
+      const newLives = prev - 1;
+      if (newLives <= 0) {
+        endGame();
+      }
+      return newLives;
+    });
+  };
+
+  const endGame = () => {
+    setGameState("gameover");
+    confetti({
+      particleCount: 100,
+      spread: 70,
+      origin: { y: 0.6 },
+      colors: ['#ef4444', '#f59e0b'] // Sad colors? Or just boom.
+    });
+  };
+
+  // === GAME LOOP ===
+  const gameLoop = (time: number) => {
     if (gameState !== "playing") return;
 
-    // Spawn items
-    if (time - lastSpawnTime.current > SPAWN_RATE_MS && items.length < MAX_FALL_ITEMS) {
+    if (!lastTimeRef.current) lastTimeRef.current = time;
+    const deltaTime = time - lastTimeRef.current;
+    lastTimeRef.current = time;
+
+    // Spawn logic
+    if (time - lastSpawnRef.current > SPAWN_RATE_MS / (1 + (speedLevel * 0.1))) {
       spawnItem();
-      lastSpawnTime.current = time;
+      lastSpawnRef.current = time;
     }
 
-    // Update items
+    // Move items & Collision
     setItems(prevItems => {
       const nextItems: Item[] = [];
-      let collisionDetected = false;
-      let hitValue = 0;
+      const speed = getSpeed() * deltaTime;
 
       prevItems.forEach(item => {
-        // Fall down
-        item.y += FALL_SPEED_BASE + (score * 0.01); // Speed up slightly with score
+        const nextY = item.y + speed;
 
-        // Check collision with ground
-        if (item.y > 90) {
-          // Missed item logic could go here
-          return; // Remove item
-        }
-
-        // Check collision with Spino
-        // Simple AABB collision detection in % coordinates
-        const hitY = item.y > 75 && item.y < 95; // Vertical hit zone
-        const hitX = Math.abs(item.x - spinoX) < SPINO_WIDTH_PCT / 1.5; // Horizontal hit zone
+        // Collision Check
+        // Player Y is approx 85%. Item hitbox center is item.x, item.y
+        // Player X is playerX
+        // Simple circle/box collision
+        const hitY = nextY > PLAYER_Y_PERCENT - 5 && nextY < PLAYER_Y_PERCENT + 5;
+        const hitX = Math.abs(item.x - playerX) < ITEM_SIZE_PERCENT; // Generous hit box
 
         if (hitY && hitX) {
-          collisionDetected = true;
-          hitValue = item.value;
-          // Don't add to nextItems (remove it)
-        } else {
-          nextItems.push(item);
+          // HIT!
+          const needed = level === "addition" 
+            ? targetNumber - playerHolding 
+            : playerHolding - targetNumber;
+            
+          if (item.value === needed) {
+            handleCorrectCatch();
+          } else {
+            handleWrongCatch(item.value);
+          }
+          // Remove item
+          return; 
+        }
+
+        // Remove if off screen
+        if (nextY < 110) {
+          nextItems.push({ ...item, y: nextY });
         }
       });
-
-      if (collisionDetected) {
-        handleCollision(hitValue);
-      }
 
       return nextItems;
     });
 
     requestRef.current = requestAnimationFrame(gameLoop);
-  }, [gameState, items, spinoX, score, spawnItem]);
-
-  const handleCollision = (value: number) => {
-    let isCorrect = false;
-    
-    if (mode === "addition") {
-      if (spinoNumber + value === targetNumber) isCorrect = true;
-    } else {
-      if (spinoNumber - value === targetNumber) isCorrect = true;
-    }
-
-    if (isCorrect) {
-      // Correct!
-      setScore(s => s + 10);
-      confetti({
-        particleCount: 30,
-        spread: 50,
-        origin: { y: 0.8, x: spinoX / 100 },
-        colors: ['#22c55e', '#fbbf24']
-      });
-      generateProblem(); // New problem immediately
-    } else {
-      // Wrong! Game Over
-      endGame();
-    }
   };
-
-  const startGame = (selectedMode: MathMode) => {
-    setMode(selectedMode);
-    setScore(0);
-    setItems([]);
-    setSpinoX(50);
-    setGameState("playing");
-    generateProblem();
-    lastSpawnTime.current = performance.now();
-  };
-
-  const endGame = () => {
-    setGameState("gameover");
-    if (requestRef.current) cancelAnimationFrame(requestRef.current);
-  };
-
-  const handleInput = (clientX: number) => {
-    if (gameState !== "playing" || !gameAreaRef.current) return;
-    
-    const rect = gameAreaRef.current.getBoundingClientRect();
-    const x = clientX - rect.left;
-    const pct = (x / rect.width) * 100;
-    
-    // Clamp between 5 and 95
-    const clamped = Math.max(5, Math.min(95, pct));
-    setSpinoX(clamped);
-  };
-
-  // --- Effects ---
 
   useEffect(() => {
     if (gameState === "playing") {
@@ -202,226 +250,300 @@ export default function Game() {
     return () => {
       if (requestRef.current) cancelAnimationFrame(requestRef.current);
     };
-  }, [gameState, gameLoop]);
+  }, [gameState, level, targetNumber, playerHolding, playerX, speedLevel, baseSpeed]);
 
+  // === INPUT HANDLERS ===
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (gameState !== "playing") return;
-      
-      if (e.key === "ArrowLeft") {
-        setSpinoX(prev => Math.max(5, prev - 5));
-      } else if (e.key === "ArrowRight") {
-        setSpinoX(prev => Math.min(95, prev + 5));
-      }
+      if (e.key === "ArrowLeft") setPlayerX(x => Math.max(x - 5, 5));
+      if (e.key === "ArrowRight") setPlayerX(x => Math.min(x + 5, 95));
+    };
+
+    const handleMouseMove = (e: MouseEvent | TouchEvent) => {
+        if (gameState !== "playing" || !containerRef.current) return;
+        
+        let clientX;
+        if ('touches' in e) {
+            clientX = e.touches[0].clientX;
+        } else {
+            clientX = (e as MouseEvent).clientX;
+        }
+
+        const rect = containerRef.current.getBoundingClientRect();
+        const x = ((clientX - rect.left) / rect.width) * 100;
+        setPlayerX(Math.max(5, Math.min(95, x)));
     };
 
     window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
+    // Only attach mouse/touch listeners to the container to prevent global scrolling issues
+    const container = containerRef.current;
+    if (container) {
+        container.addEventListener("mousemove", handleMouseMove);
+        container.addEventListener("touchmove", handleMouseMove);
+    }
+
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+      if (container) {
+          container.removeEventListener("mousemove", handleMouseMove);
+          container.removeEventListener("touchmove", handleMouseMove);
+      }
+    };
   }, [gameState]);
 
 
-  // --- Render Helpers ---
+  // === INITIALIZATION ===
+  const startGame = () => {
+    setScore(0);
+    setLives(3);
+    setSpeedLevel(1);
+    setItems([]);
+    setFeedback(null);
+    setConsecutiveClears(0);
+    
+    // Setup first level
+    const { target, holding } = generateTargetAndHolding("addition");
+    setLevel("addition");
+    setTargetNumber(target);
+    setPlayerHolding(holding);
+    
+    setGameState("playing");
+  };
 
-  const handleSubmitScore = async () => {
+  const handleScoreSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
     if (!playerName.trim()) return;
-    setIsSubmitting(true);
+    
     try {
-      await submitScore.mutateAsync({ playerName, score });
-      setPlayerName("");
-      // Could show toast success here
+      await submitScore.mutateAsync({
+        playerName,
+        score
+      });
+      // Could show toast or something, but list updates automatically
     } catch (err) {
       console.error(err);
-    } finally {
-      setIsSubmitting(false);
     }
   };
 
+  // === RENDER ===
   return (
-    <div className="min-h-screen bg-background text-foreground font-body overflow-hidden flex flex-col items-center">
+    <div className="relative w-full h-screen overflow-hidden bg-background font-body select-none" ref={containerRef}>
       
-      {/* Header / HUD */}
-      <div className="w-full max-w-4xl px-4 py-4 flex justify-between items-center z-50">
-        <div className="flex items-center gap-2">
-          {gameState !== "menu" && (
-            <Button variant="ghost" size="icon" onClick={() => setGameState("menu")}>
-              <Home className="w-6 h-6 text-primary" />
-            </Button>
-          )}
-          <h1 className="text-2xl font-display text-primary hidden sm:block">
-            Spino Math Drop
-          </h1>
-        </div>
-        
-        {gameState === "playing" && (
-          <div className="flex gap-6 items-center bg-white/80 backdrop-blur-sm px-6 py-2 rounded-full shadow-sm border border-primary/20">
-            <div className="flex flex-col items-center">
-              <span className="text-xs font-bold text-muted-foreground uppercase">Target</span>
-              <span className="text-3xl font-display text-accent leading-none">{targetNumber}</span>
-            </div>
-            
-            <div className="h-8 w-px bg-border"></div>
-            
-            <div className="flex flex-col items-center">
-              <span className="text-xs font-bold text-muted-foreground uppercase">Score</span>
-              <span className="text-2xl font-mono text-primary leading-none">{score}</span>
-            </div>
-          </div>
-        )}
-        
-        <div className="w-10"></div> {/* Spacer for balance */}
+      {/* BACKGROUND DECORATIONS */}
+      <div className="absolute bottom-0 left-0 w-full h-32 bg-[url('https://pixabay.com/get/g4180d12535cf30441c8e64c407d81bf29e7132f15e7f69468fde65f683a5b79d38491c06ebfc4aec5465cc85c32408e14f68a8c0b3985ed64c9774ca745327f7_1280.jpg')] bg-cover bg-bottom opacity-20 pointer-events-none" />
+      {/* Descriptive comment: Abstract jungle texture for bottom ground */}
+      <div className="absolute inset-0 pointer-events-none opacity-50">
+        <div className="absolute top-10 left-10 text-primary/10 text-9xl">🦕</div>
+        <div className="absolute top-1/2 right-10 text-secondary/10 text-9xl">🦖</div>
       </div>
 
-      {/* Main Game Area */}
-      <div 
-        ref={gameAreaRef}
-        className="relative flex-1 w-full max-w-4xl bg-gradient-to-b from-sky-100 to-green-100 border-x-4 border-primary/10 shadow-2xl overflow-hidden cursor-crosshair touch-none"
-        onMouseMove={(e) => handleInput(e.clientX)}
-        onTouchMove={(e) => handleInput(e.touches[0].clientX)}
-        onClick={(e) => handleInput(e.clientX)}
-      >
-        {/* Background Elements */}
-        <div className="absolute bottom-0 w-full h-24 bg-[url('https://images.unsplash.com/photo-1548685913-fe6678babe8d?auto=format&fit=crop&q=80')] bg-repeat-x bg-contain opacity-20 pointer-events-none"></div>
-        {/* Descriptive comment: Abstract jungle/leaves texture for ground */}
 
-        {/* Game State: Menu */}
-        <AnimatePresence>
-          {gameState === "menu" && (
-            <motion.div 
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.95 }}
-              className="absolute inset-0 z-40 flex flex-col items-center justify-center bg-white/60 backdrop-blur-md p-6"
-            >
-              <div className="text-center max-w-md space-y-8">
-                <div>
-                  <h1 className="text-5xl md:text-7xl font-display text-primary drop-shadow-sm mb-2 transform -rotate-2">
-                    Spino Math
-                  </h1>
-                  <h2 className="text-2xl font-bold text-secondary-foreground">Dino Drop Adventure</h2>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 w-full">
-                  <Button 
-                    variant="game" 
-                    className="bg-sky-400 border-sky-500 shadow-[0_6px_0_0_rgb(14,165,233)] hover:shadow-[0_8px_0_0_rgb(14,165,233)]"
-                    onClick={() => startGame("addition")}
-                  >
-                    Addition (+)
-                  </Button>
-                  <Button 
-                    variant="game" 
-                    className="bg-rose-400 border-rose-500 shadow-[0_6px_0_0_rgb(244,63,94)] hover:shadow-[0_8px_0_0_rgb(244,63,94)]"
-                    onClick={() => startGame("subtraction")}
-                  >
-                    Subtraction (-)
-                  </Button>
-                </div>
-
-                <Card className="p-6 bg-white/90 border-2 border-primary/20 shadow-lg">
-                  <div className="flex items-center gap-2 mb-4 text-primary font-bold">
-                    <Trophy className="w-5 h-5" />
-                    <span>Top Paleontologists</span>
-                  </div>
-                  <div className="space-y-2">
-                    {scores?.slice(0, 3).map((s, i) => (
-                      <div key={i} className="flex justify-between items-center text-sm">
-                        <span className="font-semibold text-foreground/80">{i+1}. {s.playerName}</span>
-                        <span className="font-mono font-bold text-accent">{s.score}</span>
-                      </div>
-                    ))}
-                    {(!scores || scores.length === 0) && (
-                      <p className="text-muted-foreground text-sm italic">No scores yet. Be the first!</p>
-                    )}
-                  </div>
-                </Card>
-              </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
-
-        {/* Game State: Playing */}
+      {/* GAME LAYER */}
+      <AnimatePresence>
         {gameState === "playing" && (
           <>
-            <div className="absolute top-4 left-0 w-full text-center pointer-events-none">
-              <span className="inline-block px-4 py-1 rounded-full bg-white/50 text-sm font-bold text-muted-foreground uppercase tracking-widest backdrop-blur-sm">
-                {mode === "addition" ? "Addition Mode" : "Subtraction Mode"}
-              </span>
-            </div>
+            <GameHUD 
+              score={score} 
+              lives={lives} 
+              level={level} 
+              targetNumber={targetNumber} 
+              onPause={() => setGameState("paused")}
+              speedLevel={speedLevel}
+            />
 
-            {items.map(item => (
-              <FallingItem key={item.id} {...item} />
-            ))}
-            
-            <SpinoCharacter x={spinoX} holdingNumber={spinoNumber} />
+            {/* Falling Items */}
+            {items.map(item => {
+                const neededValue = level === "addition" 
+                    ? targetNumber - playerHolding 
+                    : playerHolding - targetNumber;
+                // Show guide on the correct item if score is 0 (Tutorial)
+                const showGuide = score === 0 && item.value === neededValue;
+
+                return (
+                    <FallingItem 
+                        key={item.id} 
+                        x={item.x} 
+                        y={item.y} 
+                        value={item.value} 
+                        showGuide={showGuide}
+                    />
+                );
+            })}
+
+            {/* Feedback Popup */}
+            {feedback && (
+              <motion.div
+                key={feedback.id}
+                initial={{ opacity: 0, y: 50, scale: 0.5 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.5 }}
+                className={`absolute top-1/3 left-1/2 -translate-x-1/2 px-6 py-4 rounded-2xl shadow-xl border-4 z-50 text-center
+                  ${feedback.type === 'error' ? 'bg-white border-red-400 text-red-600' : 'bg-white border-green-400 text-green-600'}
+                `}
+              >
+                <div className="text-xl font-bold font-display">{feedback.message}</div>
+              </motion.div>
+            )}
+
+            {/* Player */}
+            <SpinoCharacter 
+              holdingNumber={playerHolding} 
+              xPosition={playerX} 
+              isHurt={isHurt} 
+              isHappy={isHappy} 
+            />
           </>
         )}
+      </AnimatePresence>
 
-        {/* Game State: Game Over */}
-        <AnimatePresence>
-          {gameState === "gameover" && (
-            <motion.div 
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              className="absolute inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4"
-            >
-              <motion.div 
-                initial={{ scale: 0.8, y: 50 }}
-                animate={{ scale: 1, y: 0 }}
-                className="bg-white rounded-3xl p-8 max-w-md w-full shadow-2xl border-4 border-primary text-center space-y-6"
+      {/* START SCREEN */}
+      {gameState === "start" && (
+        <div className="absolute inset-0 z-50 flex items-center justify-center bg-background/80 backdrop-blur-sm p-4">
+          <motion.div 
+            initial={{ scale: 0.9, opacity: 0 }}
+            animate={{ scale: 1, opacity: 1 }}
+            className="bg-white rounded-3xl p-8 max-w-md w-full shadow-2xl border-4 border-primary text-center relative overflow-hidden"
+          >
+            {/* Decoration */}
+            <div className="absolute -top-10 -right-10 w-32 h-32 bg-secondary/30 rounded-full" />
+            <div className="absolute -bottom-10 -left-10 w-32 h-32 bg-primary/30 rounded-full" />
+
+            <h1 className="text-5xl font-display text-primary mb-2 tracking-tight drop-shadow-sm">
+              Spino Math Drop
+            </h1>
+            <p className="text-muted-foreground mb-8 text-lg">Help Spino catch the right numbers!</p>
+
+            <div className="space-y-6">
+              <div className="bg-slate-50 p-4 rounded-xl border-2 border-slate-100">
+                <label className="text-sm font-bold text-slate-500 mb-2 block uppercase tracking-wide">
+                  Falling Speed
+                </label>
+                <div className="flex items-center gap-4">
+                  <span className="text-xs font-bold text-slate-400">Slow</span>
+                  <Slider 
+                    defaultValue={[baseSpeed]} 
+                    min={0.2} 
+                    max={1.5} 
+                    step={0.1} 
+                    onValueChange={([val]) => setBaseSpeed(val)}
+                    className="flex-1"
+                  />
+                  <span className="text-xs font-bold text-slate-400">Fast</span>
+                </div>
+              </div>
+
+              <Button 
+                size="lg" 
+                className="w-full text-xl h-16 rounded-2xl shadow-orange-200 shadow-lg bg-gradient-to-r from-orange-400 to-orange-500 hover:from-orange-500 hover:to-orange-600 border-b-4 border-orange-700 active:border-b-0 active:translate-y-1 transition-all"
+                onClick={startGame}
               >
-                <div>
-                  <h2 className="text-4xl font-display text-destructive mb-2">Game Over!</h2>
-                  <p className="text-muted-foreground">The math was too fierce.</p>
+                <Play className="mr-2 w-6 h-6 fill-current" />
+                START GAME
+              </Button>
+            </div>
+            
+            <div className="mt-8 pt-6 border-t border-slate-100">
+              <h3 className="text-sm font-bold text-slate-400 uppercase mb-4">How to Play</h3>
+              <div className="flex justify-between text-xs text-slate-500 font-medium">
+                <div className="flex flex-col items-center gap-1">
+                  <div className="w-8 h-8 rounded bg-blue-100 flex items-center justify-center text-blue-600 font-bold text-lg">+</div>
+                  <span>Add</span>
                 </div>
-
-                <div className="py-4 bg-secondary/10 rounded-2xl">
-                  <span className="block text-sm font-bold text-muted-foreground uppercase">Final Score</span>
-                  <span className="text-6xl font-display text-primary">{score}</span>
+                <div className="flex flex-col items-center gap-1">
+                  <div className="w-8 h-8 rounded bg-orange-100 flex items-center justify-center text-orange-600 font-bold text-lg">-</div>
+                  <span>Subtract</span>
                 </div>
-
-                <div className="space-y-3">
-                  <label className="text-sm font-medium text-left block pl-1">Save your score</label>
-                  <div className="flex gap-2">
-                    <input 
-                      className="flex-1 rounded-xl border-2 border-border px-4 py-2 font-display focus:outline-none focus:border-primary transition-colors"
-                      placeholder="Your Name"
-                      maxLength={10}
-                      value={playerName}
-                      onChange={(e) => setPlayerName(e.target.value)}
-                    />
-                    <Button 
-                      onClick={handleSubmitScore} 
-                      disabled={isSubmitting || !playerName}
-                      className="rounded-xl"
-                    >
-                      {isSubmitting ? "Saving..." : "Save"}
-                    </Button>
+                <div className="flex flex-col items-center gap-1">
+                  <div className="w-8 h-8 rounded bg-red-100 flex items-center justify-center text-red-600 font-bold text-lg">
+                    <Heart className="w-4 h-4 fill-current" />
                   </div>
+                  <span>3 Lives</span>
                 </div>
+              </div>
+            </div>
+          </motion.div>
+        </div>
+      )}
 
-                <div className="pt-4 flex gap-3 justify-center">
-                  <Button variant="outline" onClick={() => setGameState("menu")} className="rounded-xl border-2">
-                    <Home className="w-4 h-4 mr-2" /> Menu
-                  </Button>
-                  <Button onClick={() => startGame(mode)} className="rounded-xl">
-                    <RefreshCw className="w-4 h-4 mr-2" /> Play Again
-                  </Button>
-                </div>
-              </motion.div>
-            </motion.div>
-          )}
-        </AnimatePresence>
-        
-      </div>
-      
-      {/* Footer Instructions */}
-      <div className="mt-4 text-center text-sm text-muted-foreground max-w-lg px-4">
-        <p className="hidden md:block">Use <strong>Arrow Keys</strong> or <strong>Mouse</strong> to move.</p>
-        <p className="md:hidden"><strong>Drag</strong> to move the Spinosaurus.</p>
-        <p className="mt-1 opacity-70">
-          Solve: <span className="font-mono bg-secondary/20 px-1 rounded">Spino# {mode === "addition" ? "+" : "-"} Falling# = Target</span>
-        </p>
-      </div>
+      {/* PAUSE MENU */}
+      {gameState === "paused" && (
+        <div className="absolute inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm">
+           <div className="bg-white rounded-2xl p-8 max-w-sm w-full shadow-2xl text-center">
+             <h2 className="text-3xl font-display text-slate-800 mb-6">Paused</h2>
+             <div className="flex flex-col gap-3">
+               <Button onClick={() => setGameState("playing")} size="lg">Resume</Button>
+               <Button variant="outline" onClick={() => setGameState("start")}>Quit to Menu</Button>
+             </div>
+           </div>
+        </div>
+      )}
+
+      {/* GAME OVER SCREEN */}
+      {gameState === "gameover" && (
+        <div className="absolute inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 overflow-y-auto">
+          <motion.div 
+            initial={{ y: 50, opacity: 0 }}
+            animate={{ y: 0, opacity: 1 }}
+            className="bg-white rounded-3xl p-6 md:p-8 max-w-md w-full shadow-2xl border-4 border-white my-8"
+          >
+            <div className="text-center mb-8">
+              <div className="text-6xl mb-2">🦖</div>
+              <h2 className="text-4xl font-display text-slate-800 mb-1">Game Over!</h2>
+              <div className="text-slate-500">You scored</div>
+              <div className="text-6xl font-display text-primary my-2 drop-shadow-md">{score}</div>
+            </div>
+
+            <form onSubmit={handleScoreSubmit} className="mb-8 bg-slate-50 p-4 rounded-xl border border-slate-100">
+              <label className="block text-xs font-bold text-slate-400 uppercase mb-2">Save your score</label>
+              <div className="flex gap-2">
+                <input
+                  autoFocus
+                  className="flex-1 px-4 py-2 rounded-lg border-2 border-slate-200 focus:border-primary focus:outline-none font-bold text-slate-700 bg-white"
+                  placeholder="Your Name"
+                  maxLength={10}
+                  value={playerName}
+                  onChange={e => setPlayerName(e.target.value)}
+                />
+                <Button type="submit" disabled={submitScore.isPending || submitScore.isSuccess}>
+                  {submitScore.isSuccess ? "Saved!" : "Save"}
+                </Button>
+              </div>
+            </form>
+
+            <div className="mb-8">
+              <div className="flex items-center gap-2 mb-4">
+                <Trophy className="w-5 h-5 text-yellow-500" />
+                <h3 className="text-lg font-bold text-slate-700">Leaderboard</h3>
+              </div>
+              <div className="bg-slate-50 rounded-xl overflow-hidden border border-slate-100 max-h-48 overflow-y-auto scrollbar-thin">
+                {highScores?.map((s, i) => (
+                  <div key={s.id} className={`flex justify-between px-4 py-3 border-b border-slate-100 last:border-0 ${s.score === score && s.playerName === playerName ? "bg-yellow-50" : ""}`}>
+                    <div className="flex items-center gap-3">
+                      <span className={`font-mono text-sm w-6 ${i < 3 ? "text-yellow-600 font-bold" : "text-slate-400"}`}>#{i + 1}</span>
+                      <span className="font-bold text-slate-700">{s.playerName}</span>
+                    </div>
+                    <span className="font-mono text-primary font-bold">{s.score}</span>
+                  </div>
+                ))}
+                {!highScores?.length && (
+                  <div className="p-4 text-center text-slate-400 text-sm">No scores yet. Be the first!</div>
+                )}
+              </div>
+            </div>
+
+            <Button 
+              onClick={startGame} 
+              className="w-full h-14 text-lg rounded-xl"
+              variant="default"
+            >
+              <RotateCcw className="mr-2 w-5 h-5" />
+              Play Again
+            </Button>
+          </motion.div>
+        </div>
+      )}
+
     </div>
   );
 }

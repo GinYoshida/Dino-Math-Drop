@@ -1,83 +1,95 @@
-@import url('https://fonts.googleapis.com/css2?family=Fredoka+One&family=Nunito:wght@400;600;700;800&family=Fira+Code:wght@500&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Fredoka+One&family=Nunito:wght@400;600;700;800&family=Fira+Code&display=swap');
 
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
-:root {
-  /* Jungle / Dinosaur Theme Palette */
-  --background: 150 60% 96%;     /* Soft Jungle Green */
-  --foreground: 160 50% 15%;     /* Deep Forest Green */
-  
-  --primary: 145 80% 40%;        /* Vibrant Leaf Green */
-  --primary-foreground: 150 60% 96%;
-  
-  --secondary: 45 90% 60%;       /* Dinosaur Egg Yellow/Amber */
-  --secondary-foreground: 25 80% 20%;
-  
-  --muted: 150 30% 90%;
-  --muted-foreground: 160 30% 40%;
-  
-  --accent: 15 85% 60%;          /* Volcanic Orange/Red */
-  --accent-foreground: 0 0% 100%;
-  
-  --destructive: 0 84% 60%;
-  --destructive-foreground: 210 40% 98%;
-  
-  --border: 150 30% 85%;
-  --input: 150 30% 90%;
-  --ring: 145 80% 40%;
-  
-  --card: 0 0% 100%;
-  --card-foreground: 160 50% 15%;
-  
-  --radius: 1rem;
-  
-  /* Fonts */
-  --font-display: 'Fredoka One', cursive;
-  --font-body: 'Nunito', sans-serif;
-  --font-mono: 'Fira Code', monospace;
+@layer base {
+  :root {
+    --background: 45 30% 90%; /* Parchment/Sand */
+    --foreground: 20 50% 25%; /* Dark Brown */
+    
+    --card: 45 30% 95%;
+    --card-foreground: 20 50% 25%;
+    
+    --popover: 45 30% 95%;
+    --popover-foreground: 20 50% 25%;
+    
+    --primary: 150 60% 35%; /* Jungle Green */
+    --primary-foreground: 45 40% 95%;
+    
+    --secondary: 35 90% 65%; /* Amber/Dino Skin */
+    --secondary-foreground: 20 50% 20%;
+    
+    --muted: 45 20% 80%;
+    --muted-foreground: 20 40% 40%;
+    
+    --accent: 340 75% 60%; /* Berry Red */
+    --accent-foreground: 45 40% 95%;
+    
+    --destructive: 0 84% 60%;
+    --destructive-foreground: 210 40% 98%;
+
+    --border: 20 30% 80%;
+    --input: 20 30% 80%;
+    --ring: 150 60% 35%;
+    
+    --radius: 1rem;
+    
+    --font-display: 'Fredoka One', cursive;
+    --font-body: 'Nunito', sans-serif;
+  }
 }
 
 @layer base {
   body {
-    @apply bg-background text-foreground antialiased selection:bg-primary/30;
-    font-family: var(--font-body);
+    @apply bg-background text-foreground antialiased font-body overflow-hidden selection:bg-primary/30;
     background-image: 
-      radial-gradient(circle at 10% 20%, rgba(34, 197, 94, 0.05) 0%, transparent 20%),
-      radial-gradient(circle at 90% 80%, rgba(234, 179, 8, 0.05) 0%, transparent 20%);
+      radial-gradient(circle at 10% 20%, rgba(100, 200, 100, 0.1) 0%, transparent 20%),
+      radial-gradient(circle at 90% 80%, rgba(200, 150, 50, 0.1) 0%, transparent 20%);
   }
 
   h1, h2, h3, h4, h5, h6 {
-    font-family: var(--font-display);
-    @apply tracking-wide text-foreground;
+    @apply font-display tracking-wide;
   }
 }
 
 @layer utilities {
-  .text-shadow-sm {
-    text-shadow: 1px 1px 0 rgba(0,0,0,0.1);
+  .text-shadow {
+    text-shadow: 2px 2px 0px rgba(0,0,0,0.1);
   }
-  .text-shadow-md {
-    text-shadow: 2px 2px 0 rgba(0,0,0,0.1);
+  .text-shadow-lg {
+    text-shadow: 4px 4px 0px rgba(0,0,0,0.15);
   }
-  .text-stroke {
-    -webkit-text-stroke: 2px currentColor;
-    color: transparent;
-  }
-  
-  .game-gradient {
-    background: linear-gradient(180deg, #E0F2FE 0%, #BAE6FD 40%, #86EFAC 40%, #4ADE80 100%);
+  .box-shadow-retro {
+    box-shadow: 4px 4px 0px 0px rgba(0,0,0,0.15);
   }
 }
 
-/* Custom Scrollbar */
-::-webkit-scrollbar {
-  width: 10px;
+/* Custom Animations */
+@keyframes float {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-10px); }
 }
-::-webkit-scrollbar-track {
-  @apply bg-transparent;
+
+.animate-float {
+  animation: float 3s ease-in-out infinite;
 }
-::-webkit-scrollbar-thumb {
-  @apply bg-primary/20 rounded-full hover:bg-primary/40 transition-colors;
+
+@keyframes wiggle {
+  0%, 100% { transform: rotate(-3deg); }
+  50% { transform: rotate(3deg); }
+}
+
+.animate-wiggle {
+  animation: wiggle 1s ease-in-out infinite;
+}
+
+@keyframes bounce-subtle {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-5%); }
+}
+
+.animate-bounce-subtle {
+  animation: bounce-subtle 2s infinite;
 }
