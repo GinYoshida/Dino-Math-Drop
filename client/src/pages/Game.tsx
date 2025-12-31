@@ -82,11 +82,18 @@ export default function Game() {
     return BASE_SPEED * baseSpeed * progressionMultiplier;
   }, [baseSpeed, speedLevel]);
 
-  const generateTargetAndHolding = useCallback((op: MathOp) => {
+  const generateTargetAndHolding = useCallback((op: MathOp, isFirstLevel: boolean = false) => {
     if (op === "addition") {
-      const target = Math.floor(Math.random() * 10) + 10; // 10-19
-      const holding = Math.floor(Math.random() * (target - 1)) + 1;
-      return { target, holding };
+      // First level: max 9, Subsequent levels: max 20
+      if (isFirstLevel) {
+        const target = Math.floor(Math.random() * 5) + 5; // 5-9
+        const holding = Math.floor(Math.random() * (target - 1)) + 1;
+        return { target, holding };
+      } else {
+        const target = Math.floor(Math.random() * 11) + 10; // 10-20
+        const holding = Math.floor(Math.random() * (target - 1)) + 1;
+        return { target, holding };
+      }
     } else {
       const target = Math.floor(Math.random() * 9) + 1; // 1-9
       const holding = Math.floor(Math.random() * 10) + target + 1; // target+1 to target+10
@@ -151,7 +158,7 @@ export default function Game() {
 
     // New numbers
     const nextOp = Math.random() > 0.5 ? "addition" : "subtraction";
-    const { target, holding } = generateTargetAndHolding(nextOp);
+    const { target, holding } = generateTargetAndHolding(nextOp, false);
     setLevel(nextOp);
     setTargetNumber(target);
     setPlayerHolding(holding);
@@ -321,7 +328,7 @@ export default function Game() {
     setConsecutiveClears(0);
     
     // Setup first level
-    const { target, holding } = generateTargetAndHolding("addition");
+    const { target, holding } = generateTargetAndHolding("addition", true);
     setLevel("addition");
     setTargetNumber(target);
     setPlayerHolding(holding);
@@ -434,23 +441,31 @@ export default function Game() {
             <div className="absolute -bottom-10 -left-10 w-32 h-32 bg-primary/30 rounded-full" />
             
             {/* Language & Sound Toggle */}
-            <div className="absolute top-4 right-4 flex gap-2">
+            <div className="absolute top-4 right-4 flex gap-2 z-50" style={{ pointerEvents: "auto" }} data-testid="button-language-toggle">
               <Button
                 size="icon"
                 variant="ghost"
-                onClick={() => {
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
                   const newLang = language === "en" ? "ja" : "en";
                   setLanguage(newLang);
                   localStorage.setItem("gameLanguage", newLang);
                 }}
                 title={`Current: ${getLanguageLabel(language)}`}
+                data-testid="button-language"
               >
                 <Globe className="w-4 h-4" />
               </Button>
               <Button
                 size="icon"
                 variant="ghost"
-                onClick={() => setSoundEnabled(!soundEnabled)}
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setSoundEnabled(!soundEnabled);
+                }}
+                data-testid="button-sound-toggle"
               >
                 {soundEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
               </Button>
