@@ -8,7 +8,7 @@ import { SpinoCharacter } from "@/components/SpinoCharacter";
 import { FallingItem } from "@/components/FallingItem";
 import { GameHUD } from "@/components/GameHUD";
 import { Slider } from "@/components/ui/slider";
-import { Play, Settings, Trophy, RotateCcw, Volume2, VolumeX } from "lucide-react";
+import { Play, Settings, Trophy, RotateCcw, Volume2, VolumeX, Heart } from "lucide-react";
 import * as Dialog from "@radix-ui/react-dialog";
 
 // === TYPES ===
