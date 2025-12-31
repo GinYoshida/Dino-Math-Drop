@@ -8,12 +8,15 @@ import { SpinoCharacter } from "@/components/SpinoCharacter";
 import { FallingItem } from "@/components/FallingItem";
 import { GameHUD } from "@/components/GameHUD";
 import { Slider } from "@/components/ui/slider";
-import { Play, Settings, Trophy, RotateCcw, Volume2, VolumeX, Heart } from "lucide-react";
+import { Play, Settings, Trophy, RotateCcw, Volume2, VolumeX, Heart, Globe } from "lucide-react";
 import * as Dialog from "@radix-ui/react-dialog";
+import { playSuccessSound, playErrorSound, playGainLifeSound, playLoseLifeSound } from "@/utils/soundEffects";
+import { playGameNarration, getLanguageLabel } from "@/utils/speechUtils";
 
 // === TYPES ===
 type GameState = "start" | "playing" | "paused" | "gameover";
 type MathOp = "addition" | "subtraction";
+type Language = "ja" | "en";
 
 interface Item {
   id: number;
@@ -52,6 +55,11 @@ export default function Game() {
   const [baseSpeed, setBaseSpeed] = useState(0.5); // 0.1 to 1.0 multiplier
   const [speedLevel, setSpeedLevel] = useState(1);
   const [consecutiveClears, setConsecutiveClears] = useState(0);
+  const [language, setLanguage] = useState<Language>(() => {
+    const saved = localStorage.getItem("gameLanguage");
+    return (saved as Language) || "en";
+  });
+  const [soundEnabled, setSoundEnabled] = useState(true);
 
   // Refs for game loop to avoid stale closures
   const requestRef = useRef<number>();
@@ -116,6 +124,11 @@ export default function Game() {
     setIsHappy(true);
     setTimeout(() => setIsHappy(false), 500);
     
+    if (soundEnabled) {
+      playSuccessSound();
+      playGainLifeSound();
+    }
+    
     setScore(s => s + 10);
     
     // Life logic: +1 life if < 3
@@ -150,6 +163,11 @@ export default function Game() {
   const handleWrongCatch = (caughtValue: number) => {
     setIsHurt(true);
     setTimeout(() => setIsHurt(false), 500);
+    
+    if (soundEnabled) {
+      playErrorSound();
+      playLoseLifeSound();
+    }
     
     // Calculate actual sum for feedback
     let result = 0;
@@ -308,6 +326,11 @@ export default function Game() {
     setTargetNumber(target);
     setPlayerHolding(holding);
     
+    // Play narration
+    if (soundEnabled) {
+      playGameNarration(language);
+    }
+    
     setGameState("playing");
   };
 
@@ -408,11 +431,34 @@ export default function Game() {
             {/* Decoration */}
             <div className="absolute -top-10 -right-10 w-32 h-32 bg-secondary/30 rounded-full" />
             <div className="absolute -bottom-10 -left-10 w-32 h-32 bg-primary/30 rounded-full" />
+            
+            {/* Language & Sound Toggle */}
+            <div className="absolute top-4 right-4 flex gap-2">
+              <Button
+                size="icon"
+                variant="ghost"
+                onClick={() => {
+                  const newLang = language === "en" ? "ja" : "en";
+                  setLanguage(newLang);
+                  localStorage.setItem("gameLanguage", newLang);
+                }}
+                title={`Current: ${getLanguageLabel(language)}`}
+              >
+                <Globe className="w-4 h-4" />
+              </Button>
+              <Button
+                size="icon"
+                variant="ghost"
+                onClick={() => setSoundEnabled(!soundEnabled)}
+              >
+                {soundEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
+              </Button>
+            </div>
 
             <h1 className="text-5xl font-display text-primary mb-2 tracking-tight drop-shadow-sm">
               Spino Math Drop
             </h1>
-            <p className="text-muted-foreground mb-8 text-lg">Help Spino catch the right numbers!</p>
+            <p className="text-muted-foreground mb-8 text-lg">{language === "ja" ? "スピノをサポートして数字をキャッチ！" : "Help Spino catch the right numbers!"}</p>
 
             <div className="space-y-6">
               <div className="bg-slate-50 p-4 rounded-xl border-2 border-slate-100">
