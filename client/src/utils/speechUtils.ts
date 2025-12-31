@@ -1,6 +1,12 @@
 // Web Speech API - Text-to-Speech for narration
 
 export const playGameNarration = (language: "ja" | "en") => {
+  // Check if speechSynthesis is available
+  if (!window.speechSynthesis) {
+    console.warn("Speech Synthesis API not available");
+    return;
+  }
+  
   // Cancel any ongoing speech
   window.speechSynthesis.cancel();
   
