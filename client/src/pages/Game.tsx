@@ -32,7 +32,7 @@ interface Feedback {
 }
 
 // === CONSTANTS ===
-const SPAWN_RATE_MS = 2500;
+const SPAWN_RATE_MS = 3750;
 const ITEM_SIZE_PERCENT = 10; // Approx width of item in %
 const PLAYER_Y_PERCENT = 80; // Where the player hit box is
 const BASE_SPEED = 0.05; // Vertical % per frame
