@@ -2,6 +2,9 @@ import { pgTable, text, serial, integer, timestamp } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
+// Export auth schema for Replit Auth
+export * from "./models/auth";
+
 export const scores = pgTable("scores", {
   id: serial("id").primaryKey(),
   playerName: text("player_name").notNull(),

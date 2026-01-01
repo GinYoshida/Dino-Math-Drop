@@ -8,10 +8,12 @@ import { SpinoCharacter } from "@/components/SpinoCharacter";
 import { FallingItem } from "@/components/FallingItem";
 import { GameHUD } from "@/components/GameHUD";
 import { Slider } from "@/components/ui/slider";
-import { Play, Settings, Trophy, RotateCcw, Volume2, VolumeX, Heart, Globe } from "lucide-react";
+import { Play, Settings, Trophy, RotateCcw, Volume2, VolumeX, Heart, Globe, LogIn, LogOut, User } from "lucide-react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { playSuccessSound, playErrorSound, playGainLifeSound, playLoseLifeSound } from "@/utils/soundEffects";
 import { playGameNarration, getLanguageLabel } from "@/utils/speechUtils";
+import { useAuth } from "@/hooks/use-auth";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 
 // === TYPES ===
 type GameState = "start" | "playing" | "paused" | "gameover";
@@ -71,6 +73,17 @@ export default function Game() {
   const { data: highScores } = useScores();
   const submitScore = useSubmitScore();
   const [playerName, setPlayerName] = useState("");
+  
+  // Auth
+  const { user, isLoading: authLoading, isAuthenticated, logout } = useAuth();
+  
+  // Auto-fill player name from logged in user
+  useEffect(() => {
+    if (user && !playerName) {
+      const displayName = user.firstName || user.email?.split("@")[0] || "";
+      setPlayerName(displayName);
+    }
+  }, [user, playerName]);
 
   // === GAME LOGIC HELPERS ===
 
@@ -440,8 +453,8 @@ export default function Game() {
             <div className="absolute -top-10 -right-10 w-32 h-32 bg-secondary/30 rounded-full" />
             <div className="absolute -bottom-10 -left-10 w-32 h-32 bg-primary/30 rounded-full" />
             
-            {/* Language & Sound Toggle */}
-            <div className="absolute top-4 right-4 flex gap-2 z-50" style={{ pointerEvents: "auto" }} data-testid="button-language-toggle">
+            {/* Settings & Auth */}
+            <div className="absolute top-4 right-4 flex gap-2 z-50" style={{ pointerEvents: "auto" }}>
               <Button
                 size="icon"
                 variant="ghost"
@@ -469,6 +482,49 @@ export default function Game() {
               >
                 {soundEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
               </Button>
+            </div>
+            
+            {/* Auth Section */}
+            <div className="absolute top-4 left-4 z-50" style={{ pointerEvents: "auto" }}>
+              {authLoading ? (
+                <div className="w-8 h-8 rounded-full bg-slate-200 animate-pulse" />
+              ) : isAuthenticated && user ? (
+                <div className="flex items-center gap-2">
+                  <Avatar className="w-8 h-8 border-2 border-primary/20">
+                    <AvatarImage src={user.profileImageUrl || undefined} alt={user.firstName || "User"} />
+                    <AvatarFallback className="bg-primary/10 text-primary text-xs">
+                      {user.firstName?.[0] || user.email?.[0] || "U"}
+                    </AvatarFallback>
+                  </Avatar>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      logout();
+                    }}
+                    data-testid="button-logout"
+                  >
+                    <LogOut className="w-3 h-3 mr-1" />
+                    {language === "ja" ? "ログアウト" : "Logout"}
+                  </Button>
+                </div>
+              ) : (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    window.location.href = "/api/login";
+                  }}
+                  data-testid="button-login"
+                >
+                  <LogIn className="w-3 h-3 mr-1" />
+                  {language === "ja" ? "ログイン" : "Login"}
+                </Button>
+              )}
             </div>
 
             <h1 className="text-5xl font-display text-primary mb-2 tracking-tight drop-shadow-sm">
