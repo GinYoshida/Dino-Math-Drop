@@ -551,15 +551,27 @@ export default function Game() {
                 </div>
               </div>
 
-              <Button 
-                size="lg" 
-                className="w-full text-xl h-16 rounded-2xl shadow-orange-200 shadow-lg bg-gradient-to-r from-orange-400 to-orange-500 hover:from-orange-500 hover:to-orange-600 border-b-4 border-orange-700 active:border-b-0 active:translate-y-1 transition-all"
-                onClick={startGame}
-                data-testid="button-start-game"
-              >
-                <Play className="mr-2 w-6 h-6 fill-current" />
-                {language === "ja" ? "ゲーム開始" : "START GAME"}
-              </Button>
+              {isAuthenticated ? (
+                <Button 
+                  size="lg" 
+                  className="w-full text-xl h-16 rounded-2xl shadow-orange-200 shadow-lg bg-gradient-to-r from-orange-400 to-orange-500 hover:from-orange-500 hover:to-orange-600 border-b-4 border-orange-700 active:border-b-0 active:translate-y-1 transition-all"
+                  onClick={startGame}
+                  data-testid="button-start-game"
+                >
+                  <Play className="mr-2 w-6 h-6 fill-current" />
+                  {language === "ja" ? "ゲーム開始" : "START GAME"}
+                </Button>
+              ) : (
+                <Button 
+                  size="lg" 
+                  className="w-full text-xl h-16 rounded-2xl shadow-orange-200 shadow-lg bg-gradient-to-r from-primary to-primary/90 border-b-4 border-primary/70 active:border-b-0 active:translate-y-1 transition-all"
+                  onClick={() => window.location.href = "/api/login"}
+                  data-testid="button-login-to-play"
+                >
+                  <LogIn className="mr-2 w-6 h-6" />
+                  {language === "ja" ? "ログインして遊ぶ" : "LOGIN TO PLAY"}
+                </Button>
+              )}
             </div>
             
             <div className="mt-8 pt-6 border-t border-slate-100">
