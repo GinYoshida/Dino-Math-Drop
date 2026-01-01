@@ -664,15 +664,25 @@ export default function Game() {
               </div>
             </div>
 
-            <Button 
-              onClick={startGame} 
-              className="w-full h-14 text-lg rounded-xl"
-              variant="default"
-              data-testid="button-play-again"
-            >
-              <RotateCcw className="mr-2 w-5 h-5" />
-              {language === "ja" ? "もう一度遊ぶ" : "Play Again"}
-            </Button>
+            <div className="flex flex-col gap-3">
+              <Button 
+                onClick={startGame} 
+                className="w-full h-14 text-lg rounded-xl"
+                variant="default"
+                data-testid="button-play-again"
+              >
+                <RotateCcw className="mr-2 w-5 h-5" />
+                {language === "ja" ? "もう一度遊ぶ" : "Play Again"}
+              </Button>
+              <Button 
+                onClick={() => setGameState("start")} 
+                className="w-full"
+                variant="outline"
+                data-testid="button-back-to-start"
+              >
+                {language === "ja" ? "スタート画面に戻る" : "Back to Start"}
+              </Button>
+            </div>
           </motion.div>
         </div>
       )}
